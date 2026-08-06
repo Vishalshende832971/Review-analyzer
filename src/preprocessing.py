@@ -47,7 +47,22 @@ def load_data(file, file_type: str = "csv") -> pd.DataFrame:
     """
     if file_type == "excel":
         return pd.read_excel(file, engine="openpyxl")
-    return pd.read_csv(file)
+
+    # Try multiple encodings to handle non-UTF-8 files
+    encodings = ["utf-8", "latin-1", "cp1252", "iso-8859-1"]
+    for encoding in encodings:
+        try:
+            # Reset file pointer for UploadedFile objects
+            if hasattr(file, "seek"):
+                file.seek(0)
+            return pd.read_csv(file, encoding=encoding)
+        except (UnicodeDecodeError, UnicodeError):
+            continue
+
+    # Final fallback: read with errors='replace' to avoid crashing
+    if hasattr(file, "seek"):
+        file.seek(0)
+    return pd.read_csv(file, encoding="utf-8", encoding_errors="replace")
 
 
 # ── Column auto-suggestion ───────────────────────────────────────────────────
@@ -163,14 +178,24 @@ def preprocess_dataframe(df: pd.DataFrame) -> pd.DataFrame:
 
     # ── 3. Date parsing ──
     if "date" in df.columns:
-        df["date"] = pd.to_datetime(df["date"], errors="coerce", infer_datetime_format=True)
+        df["date"] = pd.to_datetime(df["date"], errors="coerce", format="mixed")
         df = df.dropna(subset=["date"])
         df["month"] = df["date"].dt.to_period("M")
         df["month_str"] = df["date"].dt.strftime("%Y-%m")
     
     # ── 4. Text cleaning ──
     df["cleaned_text"] = df["review_text"].astype(str).apply(clean_text)
-    # Remove rows that became empty after cleaning
+    # If cleaned_text is empty, fall back to a basic lowercase version
+    # of the original text so sentiment analysis still works
+    empty_mask = df["cleaned_text"].str.strip().str.len() == 0
+    if empty_mask.any():
+        df.loc[empty_mask, "cleaned_text"] = (
+            df.loc[empty_mask, "review_text"]
+            .astype(str)
+            .str.lower()
+            .str.strip()
+        )
+    # Only remove rows where even the original text is empty/whitespace
     df = df[df["cleaned_text"].str.strip().str.len() > 0]
 
     # ── 5. Rating coercion ──
