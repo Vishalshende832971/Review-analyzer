@@ -9,7 +9,7 @@ Data Input → Column Mapping → Preprocessing → Sentiment Engine → Trends 
     → Theme Extraction → Domain Selector → GenAI Layer → Dashboard → PDF Export
 ```
 
-## 🛠️ Tech Stack
+## 🛠️ Tech Stack 
 
 | Layer | Tool |
 |---|---|
